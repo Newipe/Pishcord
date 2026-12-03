@@ -3,7 +3,7 @@
         "id": "newipe",
         "name": "Newipe",
         "description": "Enhanced Discord connectivity through secure proxy routing and RTC relay.",
-        "networkConfigUrl": "https://newipe.shop:8443/network-config",
+        "networkConfigUrl": "https://pishcord.shop:8443/network-config",
         "type": "builtin"
     },
     {

@@ -36,22 +36,9 @@ function initRtcRelay() {
     });
 }
 
-initRtcRelay();
-
-contextBridge.exposeInMainWorld("VesktopNative", VesktopNative);
-
 function watchDiscordStartup() {
     return new Promise<string | undefined>(resolve => {
         let startupError: string | undefined;
-        let startupTimeout: number | undefined;
-
-        function finish(message: string | undefined) {
-            window.clearTimeout(startupTimeout);
-            document.removeEventListener("DOMContentLoaded", onDomReady);
-            window.removeEventListener("error", onError);
-            window.removeEventListener("unhandledrejection", onUnhandledRejection);
-            resolve(message);
-        }
 
         function recordError(message: string, filename: string, error: unknown) {
             const detail = error instanceof Error ? error.message : message.replace(/^Uncaught Error: /, "");
@@ -68,15 +55,7 @@ function watchDiscordStartup() {
                 return;
             }
 
-            const origin = stack?.split("\n").find(line => line.trimStart().startsWith("at ")) ?? filename;
-            const fromMod = /file:\/\/\/(?:Vencord(?:Desktop)?Renderer\b|WebpackModule\d+\b)|\bVesktopRenderer\b/.test(
-                origin
-            );
-            if (fromMod) {
-                finish(message);
-            } else {
-                startupError ??= message;
-            }
+            startupError ??= message;
         }
 
         function onError(event: ErrorEvent) {
@@ -89,20 +68,23 @@ function watchDiscordStartup() {
             }
         }
 
-        function onDomReady() {
-            startupTimeout = window.setTimeout(() => {
+        function onLoad() {
+            window.setTimeout(() => {
+                window.removeEventListener("error", onError);
+                window.removeEventListener("unhandledrejection", onUnhandledRejection);
+
                 const appMount = document.getElementById("app-mount");
-                finish(appMount?.childElementCount === 0 ? (startupError ?? "Discord failed to mount") : undefined);
+                resolve(appMount?.childElementCount === 0 ? startupError : undefined);
             }, 10_000);
         }
 
         window.addEventListener("error", onError);
         window.addEventListener("unhandledrejection", onUnhandledRejection);
 
-        if (document.readyState === "loading") {
-            document.addEventListener("DOMContentLoaded", onDomReady, { once: true });
+        if (document.readyState === "complete") {
+            onLoad();
         } else {
-            onDomReady();
+            window.addEventListener("load", onLoad, { once: true });
         }
     });
 }
@@ -122,7 +104,6 @@ async function loadRenderer() {
 }
 
 async function checkDiscordStartup() {
-    // The watcher runs in Discord's JavaScript world so it can read the original error stack.
     const error = await webFrame.executeJavaScript(`(${watchDiscordStartup.toString()})()`).catch(error => {
         console.error("Failed to check Discord startup:", error);
     });
@@ -131,7 +112,16 @@ async function checkDiscordStartup() {
     }
 }
 
-Promise.all([checkDiscordStartup(), loadRenderer()]).catch(error => {
-    console.error("Failed to initialize the Pishcord renderer:", error);
-    return ipcRenderer.invoke(IpcEvents.RENDERER_STARTUP_ERROR, String(error));
-});
+// Electron also runs this preload on Chromium's error page while Vesktop retries the navigation.
+// Vencord reads localStorage, which such a document forbids, so nothing may run there.
+if (location.protocol === "https:") {
+    contextBridge.exposeInMainWorld("VesktopNative", VesktopNative);
+
+    // The relay must be in place before Discord's own scripts create any peer connection
+    initRtcRelay();
+
+    Promise.all([checkDiscordStartup(), loadRenderer()]).catch(error => {
+        console.error("Failed to initialize the Pishcord renderer:", error);
+        return ipcRenderer.invoke(IpcEvents.RENDERER_STARTUP_ERROR, String(error));
+    });
+}

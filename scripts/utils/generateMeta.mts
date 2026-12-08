@@ -77,7 +77,7 @@ if (existingReleases.some(release => release.getAttribute("version") === latestR
 
 // We generate this on drafts, where the release URL is untagged-something. Thus we need to manually build the URL.
 // This code fixes past releases that have untagged URLs
-const tagUrl = "https://github.com/Vencord/Vesktop/releases/tag/";
+const tagUrl = "https://github.com/Newipe/Pishcord/releases/tag/";
 for (const release of existingReleases) {
     const url = release.getElementsByTagName("url")[0];
     if (url?.textContent?.startsWith(tagUrl + "untagged-")) {

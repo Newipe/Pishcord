@@ -26,6 +26,17 @@ PishcordLogger.log("Pishcord v" + VesktopNative.app.getVersion());
 const SettingsPlugin = Vencord.Plugins.plugins
     .Settings as typeof import("@vencord/types/plugins/_core/settings").default;
 
+// Vencord writes the settings footer itself as "Vencord <commit> (Vesktop v<version>)"
+// and hardcodes the Vesktop name. Replace only that suffix, so the Vencord commit and
+// the version from this app's package.json both stay dynamic. Vencord stays untouched.
+const additionalInfo = Object.getOwnPropertyDescriptor(SettingsPlugin, "additionalInfo");
+if (additionalInfo?.get) {
+    Object.defineProperty(SettingsPlugin, "additionalInfo", {
+        ...additionalInfo,
+        get: () => ` (Pishcord v${VesktopNative.app.getVersion()})`
+    });
+}
+
 SettingsPlugin.customEntries.push({
     key: "pishcord",
     title: "Pishcord",
